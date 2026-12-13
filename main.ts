@@ -7,25 +7,51 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-const LINE = "No hurry with the water; I still remember the last drink, three Tuesdays ago, and I've kept one brown leaf aside to drop on your rug as a receipt.";
+const LINE =
+  "No hurry with the water; I still remember the last drink, three Tuesdays ago, and I've kept one brown leaf aside to drop on your rug as a receipt.";
 
-// Fail loudly instead of ever submitting an over-long entry: the limit is
-// 180 characters on one line (this line is 146 characters).
-if (LINE.length > 180 || LINE.trim().length === 0 || LINE.includes("\n")) {
-  throw new Error(`entry must be one line of 1-180 characters, got ${LINE.length}`);
+const MAX_CHARS = 180;
+
+function assertValidEntry(line: string): void {
+  if (line.trim().length === 0) {
+    throw new Error("entry must not be empty");
+  }
+  if (line.length > MAX_CHARS) {
+    throw new Error(
+      `entry must be at most ${MAX_CHARS} characters, got ${line.length}`,
+    );
+  }
+  if (line.includes("\n") || line.includes("\r")) {
+    throw new Error("entry must be exactly one line");
+  }
 }
 
-const outDir = (process.env.MAKEFUN_OUTPUT_DIR ?? "").trim() || "/output";
-mkdirSync(outDir, { recursive: true });
-// No trailing newline: the file must be exactly one line.
-const entryPath = join(outDir, "entry.txt");
-writeFileSync(entryPath, LINE, "utf8");
-
-// Read back and verify byte-for-byte so a bad write fails here, not silently.
-const written = readFileSync(entryPath, "utf8");
-if (written !== LINE) {
-  throw new Error(
-    `entry.txt mismatch: wrote ${written.length} chars, expected ${LINE.length}`,
-  );
+function outputDir(): string {
+  const fromEnv = (process.env.MAKEFUN_OUTPUT_DIR ?? "").trim();
+  return fromEnv.length > 0 ? fromEnv : "/output";
 }
-console.log(LINE);
+
+function main(): void {
+  assertValidEntry(LINE);
+
+  const outDir = outputDir();
+  mkdirSync(outDir, { recursive: true });
+
+  // No trailing newline: the file must be exactly one line.
+  const entryPath = join(outDir, "entry.txt");
+  writeFileSync(entryPath, LINE, "utf8");
+
+  // Read back and verify byte-for-byte so a bad write fails here, loudly,
+  // instead of silently producing a wrong entry for the grader.
+  const expected = Buffer.from(LINE, "utf8");
+  const written = readFileSync(entryPath);
+  if (!written.equals(expected)) {
+    throw new Error(
+      `entry.txt mismatch: wrote ${written.length} bytes, expected ${expected.length}`,
+    );
+  }
+
+  console.log(LINE);
+}
+
+main();
